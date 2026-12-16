@@ -50,6 +50,8 @@ RUN rm -fr /var/lib/apt/lists/* /var/cache/apt/archives/* && \
     mkdir /join-data
 
 COPY docker/data-loader/process-all.sh /usr/local/bin
+COPY docker/data-loader/process-all.py /usr/local/bin
+COPY docker/data-loader/load-internal-plugins.py /usr/local/bin
 COPY docker/data-loader/reload-udm-rest-api-cache.py /usr/local/bin
 COPY docker/data-loader/wait-for-udm-rest-api.py /usr/local/bin
 COPY docker/data-loader/set-data-loader-status-flag.yaml /
