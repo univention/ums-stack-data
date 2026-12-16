@@ -44,11 +44,10 @@ spec:
         image: "{{ coalesce .Values.image.registry .Values.global.imageRegistry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         imagePullPolicy: {{ coalesce .Values.image.pullPolicy .Values.global.imagePullPolicy | quote }}
         command:
-          - sh
-          - -c
-          - |
-            mkdir -p /target/udm-data-loader
-            cp -RLv --preserve=all /join-data/* /target/udm-data-loader
+          - python3.13
+          - /usr/local/bin/load-internal-plugins.py
+          - /join-data
+          - /target/udm-data-loader
         {{- with .Values.extraEnvVars }}
         env:
           {{- . | toYaml | nindent 12 }}
@@ -79,7 +78,7 @@ spec:
         resources: {{- include "common.tplvalues.render" (dict "value" $.Values.initResources "context" $) | nindent 12 }}
       {{- end }}
       - name: wait-for-udm-rest-api
-        command: ["/bin/sh", "-c", "/usr/local/bin/wait-for-udm-rest-api.py"]
+        command: ["python3.13", "/usr/local/bin/wait-for-udm-rest-api.py"]
         {{- if $.Values.containerSecurityContext.enabled }}
         securityContext: {{- omit $.Values.containerSecurityContext "enabled" | toYaml | nindent 12 }}
         {{- end }}
@@ -107,7 +106,8 @@ spec:
       containers:
       - name: "main"
         command:
-          - process-all.sh
+          - python3.13
+          - /usr/local/bin/process-all.py
           - --template-context
           - /template-context/context.yaml
           {{- if .Values.stackDataUms.logContext }}
