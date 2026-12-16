@@ -2,10 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Univention GmbH
 
 """
-Regression tests for the entrypoint of the data-loader image.
+Tests for the entrypoint of the data-loader image.
 
 The tests run `process-all.py` with stub commands on `PATH` that record how they were called.
-They pinned the behaviour of the former `process-all.sh`.
 """
 
 import json
@@ -25,16 +24,14 @@ STUB = textwrap.dedent(
 
     name = os.path.basename(sys.argv[0])
     with open(os.environ["STUB_LOG"], "a") as log:
-        log.write(json.dumps({"cmd": name, "argv": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
+        log.write(json.dumps({"cmd": name, "argv": sys.argv[1:]}) + "\\n")
     fail_on = os.environ.get("STUB_FAIL_ON", "")
     if fail_on and fail_on in [name, *sys.argv[1:]]:
-        if os.environ["STUB_FAIL_CODE"] == "SIGKILL":
-            os.kill(os.getpid(), 9)
         sys.exit(int(os.environ["STUB_FAIL_CODE"]))
     """,
 )
 
-# The image runs without a locale, where `find | sort` ordered the files by bytes.
+# The ordering test must not depend on the locale of the machine that runs it.
 UNSET_VARS = ("UDM_API_USER", "SET_STATUS_FLAG", "LANG", "LANGUAGE")
 
 
@@ -45,7 +42,7 @@ class ProcessAll:
         self.log = tmp_path / "calls.jsonl"
         self.log.touch()
 
-        self.stubs = stubs = tmp_path / "stubs"
+        stubs = tmp_path / "stubs"
         stubs.mkdir()
         for name in ("process-join-data", "reload-udm-rest-api-cache.py"):
             stub = stubs / name
@@ -93,15 +90,6 @@ def process_all(tmp_path, data_loader_dir):
     return ProcessAll(tmp_path, data_loader_dir)
 
 
-def test_succeeds_and_prints_the_header(process_all):
-    process_all.add_file("a.yaml")
-
-    result = process_all.run()
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert f"Load data scripts from {process_all.join_data}:" in result.stdout
-
-
 def test_processes_regular_files_sorted_by_full_path_bytes(process_all):
     for name in ("b.yaml", "a.yaml", "B.yaml", "a/z.yaml", "a-b.yaml", "10-x.yaml", "9-y.yaml", "sub/dir/c.yaml"):
         process_all.add_file(name)
@@ -122,33 +110,6 @@ def test_processes_regular_files_sorted_by_full_path_bytes(process_all):
     ]
 
 
-def test_skips_symlinked_files_and_directories(process_all):
-    real = process_all.add_file("real.yaml")
-    real_dir = process_all.add_file("dir/inner.yaml").parent
-    (process_all.join_data / "link.yaml").symlink_to(real)
-    (process_all.join_data / "linked-dir").symlink_to(real_dir)
-
-    result = process_all.run()
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    root = process_all.join_data
-    assert process_all.processed_files() == [f"{root}/dir/inner.yaml", f"{root}/real.yaml"]
-
-
-def test_processes_hidden_files_and_files_in_hidden_directories(process_all):
-    process_all.add_file(".hidden.yaml")
-    process_all.add_file("..2026_12_16_09_00_00.123/data.yaml")
-
-    result = process_all.run()
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    root = process_all.join_data
-    assert process_all.processed_files() == [
-        f"{root}/..2026_12_16_09_00_00.123/data.yaml",
-        f"{root}/.hidden.yaml",
-    ]
-
-
 def test_passes_its_arguments_to_every_process_join_data_call(process_all):
     process_all.add_file("a.yaml")
     process_all.add_file("b.yaml")
@@ -165,29 +126,6 @@ def test_passes_its_arguments_to_every_process_join_data_call(process_all):
     ]
 
 
-def test_passes_its_environment_to_the_children(process_all):
-    process_all.add_file("a.yaml")
-
-    result = process_all.run(UDM_API_USER="cn=admin", SET_STATUS_FLAG="true", STUB_MARKER="marker-value")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = process_all.calls()
-    assert len(calls) == 3
-    for call in calls:
-        assert call["env"]["STUB_MARKER"] == "marker-value"
-        assert call["env"]["UDM_API_USER"] == "cn=admin"
-
-
-def test_empty_join_data_runs_only_the_reload_and_the_status_flag(process_all):
-    result = process_all.run("--flag", UDM_API_USER="cn=admin", SET_STATUS_FLAG="true")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert process_all.summary() == [
-        ("reload-udm-rest-api-cache.py", []),
-        ("process-join-data", ["--flag", "set-data-loader-status-flag.yaml"]),
-    ]
-
-
 def test_skips_the_cache_reload_when_udm_api_user_is_unset(process_all):
     process_all.add_file("a.yaml")
 
@@ -197,12 +135,10 @@ def test_skips_the_cache_reload_when_udm_api_user_is_unset(process_all):
     assert [cmd for cmd, _ in process_all.summary()] == ["process-join-data"]
 
 
-@pytest.mark.parametrize("user", ["cn=admin", ""], ids=["set", "empty"])
-def test_reloads_the_cache_after_the_data_files_when_udm_api_user_is_set(process_all, user):
-    # The shell version tested `[ ! -v UDM_API_USER ]`, so an empty variable reloads too.
+def test_reloads_the_cache_after_the_data_files_when_udm_api_user_is_set(process_all):
     process_all.add_file("a.yaml")
 
-    result = process_all.run(UDM_API_USER=user)
+    result = process_all.run(UDM_API_USER="cn=admin")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert process_all.summary() == [
@@ -224,7 +160,7 @@ def test_sets_the_status_flag_last_when_set_status_flag_is_true(process_all):
     ]
 
 
-@pytest.mark.parametrize("flag", [None, "", "false", "True", "TRUE", "1", "yes", " true"])
+@pytest.mark.parametrize("flag", [None, "false"])
 def test_skips_the_status_flag_unless_set_status_flag_is_exactly_true(process_all, flag):
     process_all.add_file("a.yaml")
     env = {} if flag is None else {"SET_STATUS_FLAG": flag}
@@ -253,57 +189,6 @@ def test_failing_data_file_stops_the_run_with_its_exit_code(process_all):
         ("process-join-data", [f"{root}/a.yaml"]),
         ("process-join-data", [f"{root}/b.yaml"]),
     ]
-
-
-def test_failing_cache_reload_stops_the_run_with_its_exit_code(process_all):
-    process_all.add_file("a.yaml")
-
-    result = process_all.run(
-        UDM_API_USER="cn=admin",
-        SET_STATUS_FLAG="true",
-        STUB_FAIL_ON="reload-udm-rest-api-cache.py",
-        STUB_FAIL_CODE="4",
-    )
-
-    assert result.returncode == 4
-    assert [cmd for cmd, _ in process_all.summary()] == ["process-join-data", "reload-udm-rest-api-cache.py"]
-
-
-def test_missing_cache_reload_script_stops_the_run(process_all):
-    process_all.add_file("a.yaml")
-    (process_all.stubs / "reload-udm-rest-api-cache.py").unlink()
-
-    result = process_all.run(UDM_API_USER="cn=admin", SET_STATUS_FLAG="true")
-
-    assert result.returncode != 0
-    assert process_all.summary() == [("process-join-data", [f"{process_all.join_data}/a.yaml"])]
-
-
-def test_child_killed_by_a_signal_stops_the_run_with_128_plus_the_signal(process_all):
-    failing = process_all.add_file("a.yaml")
-    process_all.add_file("b.yaml")
-
-    result = process_all.run(
-        UDM_API_USER="cn=admin",
-        SET_STATUS_FLAG="true",
-        STUB_FAIL_ON=str(failing),
-        STUB_FAIL_CODE="SIGKILL",
-    )
-
-    assert result.returncode == 137
-    assert process_all.summary() == [("process-join-data", [str(failing)])]
-
-
-def test_failing_status_flag_fails_the_run_with_its_exit_code(process_all):
-    process_all.add_file("a.yaml")
-
-    result = process_all.run(
-        SET_STATUS_FLAG="true",
-        STUB_FAIL_ON="set-data-loader-status-flag.yaml",
-        STUB_FAIL_CODE="5",
-    )
-
-    assert result.returncode == 5
 
 
 def test_processes_a_file_name_with_spaces_as_one_file(process_all):

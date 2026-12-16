@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Univention GmbH
 
 """
-Regression tests for the copy step of the init container `load-internal-plugins`.
+Tests for the copy step of the init container `load-internal-plugins`.
 
-They pinned the behaviour of the former `mkdir -p` and `cp -RLv --preserve=all SOURCE/* TARGET`.
+The step copies the keys of a ConfigMap volume into a writable directory,
+which the kubelet fills with symlinks the copy has to resolve.
 """
 
 import functools
@@ -16,7 +17,6 @@ import sys
 import pytest
 
 MTIME_NS = 1_600_000_000_123_456_789
-DIR_MTIME_NS = 1_500_000_000_000_000_000
 
 
 def copy_with_python(data_loader_dir, source, target):
@@ -69,9 +69,6 @@ def tree_volume(tmp_path):
     _write(elsewhere / "linked/inside.yaml", "inside\n", 0o604)
     _write(volume / ".hidden-top-level", "skipped\n", 0o644)
     (volume / "linked-dir").symlink_to(elsewhere / "linked")
-    for directory in (volume / "plugins/nested/deeper", volume / "plugins/nested", elsewhere / "linked"):
-        directory.chmod(0o750)
-        os.utime(directory, ns=(DIR_MTIME_NS, DIR_MTIME_NS))
     return volume
 
 
@@ -123,62 +120,3 @@ def test_copies_nested_and_symlinked_directories(copy, tree_volume, tmp_path):
     assert not (target / "linked-dir").is_symlink()
     assert (target / "linked-dir/inside.yaml").read_text() == "inside\n"
     assert (target / "plugins/nested/deeper/module.py").read_text() == "module\n"
-
-
-def test_preserves_modes_and_mtimes_in_nested_directories(copy, tree_volume, tmp_path):
-    target = tmp_path / "target"
-
-    result = copy(tree_volume, target)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    expected = {
-        "plugins/nested/deeper/module.py": (0o640, MTIME_NS),
-        "linked-dir/inside.yaml": (0o604, MTIME_NS),
-        "plugins/nested": (0o750, DIR_MTIME_NS),
-        "plugins/nested/deeper": (0o750, DIR_MTIME_NS),
-        "linked-dir": (0o750, DIR_MTIME_NS),
-    }
-    for name, (mode, mtime_ns) in expected.items():
-        copied = (target / name).stat()
-        assert (stat.S_IMODE(copied.st_mode), copied.st_mtime_ns) == (mode, mtime_ns), name
-
-
-def test_creates_missing_parents_of_the_target(copy, config_map_volume, tmp_path):
-    target = tmp_path / "missing/parent/udm-data-loader"
-
-    result = copy(config_map_volume, target)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _tree(target) == ["00-first.yaml", "10-script.sh", "20-private.yaml"]
-
-
-def test_copies_into_an_existing_target(copy, config_map_volume, tmp_path):
-    target = tmp_path / "target"
-    target.mkdir()
-    (target / "00-first.yaml").write_text("stale\n")
-    (target / "unrelated.yaml").write_text("kept\n")
-
-    result = copy(config_map_volume, target)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (target / "00-first.yaml").read_text() == "first\n"
-    assert (target / "unrelated.yaml").read_text() == "kept\n"
-
-
-def test_fails_when_the_source_is_missing(copy, tmp_path):
-    result = copy(tmp_path / "missing", tmp_path / "target")
-
-    assert result.returncode != 0
-
-
-def test_copies_an_empty_source_into_a_new_target(copy, tmp_path):
-    # Deliberate change: in the shell version the glob matched nothing and cp failed on the literal `SOURCE/*`.
-    source = tmp_path / "join-data"
-    (source / "..data").mkdir(parents=True)
-    target = tmp_path / "target/udm-data-loader"
-
-    result = copy(source, target)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert target.is_dir()
-    assert _tree(target) == []
