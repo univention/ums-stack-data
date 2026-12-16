@@ -4,12 +4,11 @@
 """
 Regression tests for the copy step of the init container `load-internal-plugins`.
 
-The shell side runs the command the chart used to run, with the paths substituted.
+They pinned the behaviour of the former `mkdir -p` and `cp -RLv --preserve=all SOURCE/* TARGET`.
 """
 
 import functools
 import os
-import shlex
 import stat
 import subprocess
 import sys
@@ -18,11 +17,6 @@ import pytest
 
 MTIME_NS = 1_600_000_000_123_456_789
 DIR_MTIME_NS = 1_500_000_000_000_000_000
-
-
-def copy_with_shell(data_loader_dir, source, target):
-    script = f"mkdir -p {shlex.quote(str(target))}\ncp -RLv --preserve=all {shlex.quote(str(source))}/* {shlex.quote(str(target))}\n"
-    return subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
 
 
 def copy_with_python(data_loader_dir, source, target):
@@ -36,9 +30,9 @@ def copy_with_python(data_loader_dir, source, target):
     )
 
 
-@pytest.fixture(params=[copy_with_shell, copy_with_python], ids=["shell", "python"])
-def copy(request, data_loader_dir):
-    return functools.partial(request.param, data_loader_dir)
+@pytest.fixture
+def copy(data_loader_dir):
+    return functools.partial(copy_with_python, data_loader_dir)
 
 
 def _write(path, content, mode, mtime_ns=MTIME_NS):
@@ -177,13 +171,13 @@ def test_fails_when_the_source_is_missing(copy, tmp_path):
     assert result.returncode != 0
 
 
-def test_python_copies_an_empty_source_into_a_new_target(data_loader_dir, tmp_path):
-    # Deliberate change: the shell glob found nothing to copy and cp failed on the literal `SOURCE/*`.
+def test_copies_an_empty_source_into_a_new_target(copy, tmp_path):
+    # Deliberate change: in the shell version the glob matched nothing and cp failed on the literal `SOURCE/*`.
     source = tmp_path / "join-data"
     (source / "..data").mkdir(parents=True)
     target = tmp_path / "target/udm-data-loader"
 
-    result = copy_with_python(data_loader_dir, source, target)
+    result = copy(source, target)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert target.is_dir()

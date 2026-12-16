@@ -4,8 +4,8 @@
 """
 Regression tests for the entrypoint of the data-loader image.
 
-Each test runs once against `process-all.sh` and once against its Python port,
-with stub commands on `PATH` that record how they were called.
+The tests run `process-all.py` with stub commands on `PATH` that record how they were called.
+They pinned the behaviour of the former `process-all.sh`.
 """
 
 import json
@@ -34,17 +34,12 @@ STUB = textwrap.dedent(
     """,
 )
 
-# Without a locale, `sort` compares bytes, which is what the image does.
+# The image runs without a locale, where `find | sort` ordered the files by bytes.
 UNSET_VARS = ("UDM_API_USER", "SET_STATUS_FLAG", "LANG", "LANGUAGE")
-
-PARAMS = [
-    pytest.param(("bash", "process-all.sh"), id="shell"),
-    pytest.param((sys.executable, "process-all.py"), id="python"),
-]
 
 
 class ProcessAll:
-    def __init__(self, tmp_path, data_loader_dir, interpreter, script_name):
+    def __init__(self, tmp_path, data_loader_dir):
         self.join_data = tmp_path / "join-data"
         self.join_data.mkdir()
         self.log = tmp_path / "calls.jsonl"
@@ -57,11 +52,10 @@ class ProcessAll:
             stub.write_text(STUB)
             stub.chmod(0o755)
 
-        source = (data_loader_dir / script_name).read_text()
-        assert "/join-data" in source, f"{script_name} no longer names /join-data"
-        self.script = tmp_path / script_name
+        source = (data_loader_dir / "process-all.py").read_text()
+        assert "/join-data" in source, "process-all.py no longer names /join-data"
+        self.script = tmp_path / "process-all.py"
         self.script.write_text(source.replace("/join-data", str(self.join_data)))
-        self.interpreter = interpreter
 
         self.env = {
             key: value for key, value in os.environ.items() if key not in UNSET_VARS and not key.startswith("LC_")
@@ -77,7 +71,7 @@ class ProcessAll:
 
     def run(self, *args, **env):
         return subprocess.run(
-            [self.interpreter, str(self.script), *args],
+            [sys.executable, str(self.script), *args],
             env={**self.env, **env},
             capture_output=True,
             text=True,
@@ -94,10 +88,9 @@ class ProcessAll:
         return [call["argv"][-1] for call in self.calls() if call["cmd"] == "process-join-data"]
 
 
-@pytest.fixture(params=PARAMS)
-def process_all(request, tmp_path, data_loader_dir):
-    interpreter, script_name = request.param
-    return ProcessAll(tmp_path, data_loader_dir, interpreter, script_name)
+@pytest.fixture
+def process_all(tmp_path, data_loader_dir):
+    return ProcessAll(tmp_path, data_loader_dir)
 
 
 def test_succeeds_and_prints_the_header(process_all):
@@ -206,7 +199,7 @@ def test_skips_the_cache_reload_when_udm_api_user_is_unset(process_all):
 
 @pytest.mark.parametrize("user", ["cn=admin", ""], ids=["set", "empty"])
 def test_reloads_the_cache_after_the_data_files_when_udm_api_user_is_set(process_all, user):
-    # `[ ! -v UDM_API_USER ]` tests for an unset variable, so an empty one reloads too.
+    # The shell version tested `[ ! -v UDM_API_USER ]`, so an empty variable reloads too.
     process_all.add_file("a.yaml")
 
     result = process_all.run(UDM_API_USER=user)
@@ -313,18 +306,6 @@ def test_failing_status_flag_fails_the_run_with_its_exit_code(process_all):
     assert result.returncode == 5
 
 
-@pytest.mark.parametrize(
-    "process_all",
-    [
-        pytest.param(
-            PARAMS[0].values[0],
-            id="shell",
-            marks=pytest.mark.xfail(strict=True, reason="the for loop over `find` output splits file names at spaces"),
-        ),
-        PARAMS[1],
-    ],
-    indirect=True,
-)
 def test_processes_a_file_name_with_spaces_as_one_file(process_all):
     process_all.add_file("my data file.yaml")
 
