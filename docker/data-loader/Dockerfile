@@ -6,6 +6,9 @@
 ARG UCS_BASE_IMAGE_TAG=5.3.0-build.20261210@sha256:35b5929f2327636297e7ad8c52c217aecfdc559998272b92a6b3e3ca574f8cb9
 ARG UCS_BASE_IMAGE=gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-base-python
 
+ARG UCS_DISTROLESS_IMAGE_TAG=5.3.0-build.20261210@sha256:4d8784734dbf464fd266c58d9b4998c578f7eebeccdb16dbb74aaeebe08b8006
+ARG UCS_DISTROLESS_IMAGE=gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-distroless-python
+
 ###############################################
 # Stage 1: build dependencies and software
 FROM ${UCS_BASE_IMAGE}:${UCS_BASE_IMAGE_TAG} AS build
@@ -33,40 +36,43 @@ RUN --mount=type=cache,target=/root/.cache \
 # copy source code
 COPY ./src /app/src
 
-RUN uv sync --locked --no-dev --no-editable
+# The chart mounts the data files on /join-data; the empty directory keeps a run without them working.
+RUN uv sync --locked --no-dev --no-editable && \
+  mkdir /join-data
 
 ###############################################
 # Stage 2: final image
-FROM ${UCS_BASE_IMAGE}:${UCS_BASE_IMAGE_TAG} AS final
-SHELL ["/bin/bash", "-uxo", "pipefail", "-c"]
+#
+# Distroless: no shell, so every RUN is exec-form.
+# The user 1000 comes from the base image.
+FROM ${UCS_DISTROLESS_IMAGE}:${UCS_DISTROLESS_IMAGE_TAG} AS final
 
-ENV PYTHONUNBUFFERED=1 \
-    PATH=/app/.venv/bin:$PATH
+ENV PATH=/app/.venv/bin:$PATH
 
-ARG USER=data-loader
-RUN rm -fr /var/lib/apt/lists/* /var/cache/apt/archives/* && \
-    groupadd -r ${USER} -g 1000 && \
-    useradd -r -d /app -g ${USER} -N ${USER} -u 1000 && \
-    mkdir /join-data
-
-COPY docker/data-loader/process-all.sh /usr/local/bin
-COPY docker/data-loader/process-all.py /usr/local/bin
-COPY docker/data-loader/load-internal-plugins.py /usr/local/bin
-COPY docker/data-loader/reload-udm-rest-api-cache.py /usr/local/bin
-COPY docker/data-loader/wait-for-udm-rest-api.py /usr/local/bin
+COPY --from=build /join-data /join-data
+# The base has no /usr/local/bin; the trailing slash makes COPY create it as a directory.
+COPY docker/data-loader/process-all.py \
+     docker/data-loader/load-internal-plugins.py \
+     docker/data-loader/reload-udm-rest-api-cache.py \
+     docker/data-loader/wait-for-udm-rest-api.py \
+     /usr/local/bin/
 COPY docker/data-loader/set-data-loader-status-flag.yaml /
 
-COPY --from=build --chown=${USER}:${USER} /app/requirements.txt /app/requirements.txt
-COPY --from=build --chown=${USER}:${USER} /app/.venv /app/.venv
+COPY --from=build /app/requirements.txt /app/requirements.txt
+COPY --from=build /app/.venv /app/.venv
 
-USER ${USER}
+# process-all.py passes set-data-loader-status-flag.yaml as a relative path.
+WORKDIR /
 
-CMD ["process-all.sh"]
+CMD ["python3.13", "/usr/local/bin/process-all.py"]
 
-RUN \
-  python3.13 -V && \
-  python3.13 -m site && \
-  python3.13 -c 'import univention.data_loader.cli'
+# The chart and CMD start these scripts by path, so check that they exist and parse.
+# process-all.py starts process-join-data from PATH; the base has no shell for a CI job to run it in.
+RUN ["python3.13", "-c", "import ast, subprocess, sys, univention.data_loader.cli; [ast.parse(open(p).read(), p) for p in sys.argv[1:]]; subprocess.run(['process-join-data', '--help'], check=True)", \
+     "/usr/local/bin/process-all.py", \
+     "/usr/local/bin/load-internal-plugins.py", \
+     "/usr/local/bin/reload-udm-rest-api-cache.py", \
+     "/usr/local/bin/wait-for-udm-rest-api.py"]
 
 ###############################################
 # Stage 3: testrunner image
