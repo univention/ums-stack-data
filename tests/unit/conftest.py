@@ -2,8 +2,15 @@
 # SPDX-FileCopyrightText: 2024-2025 Univention GmbH
 
 import textwrap
+from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture
+def data_loader_dir():
+    """The scripts of the data-loader image."""
+    return Path(__file__).parents[2] / "docker/data-loader"
 
 
 @pytest.fixture
