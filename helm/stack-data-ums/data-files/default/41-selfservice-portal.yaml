@@ -14,9 +14,11 @@ properties:
   displayName:
     en_US: "Change your password"
     de_DE: "Ihr Passwort ändern"
+    fr_FR: "Changer votre mot de passe"
   description:
     en_US: "Change your password"
     de_DE: "Ihr Passwort ändern"
+    fr_FR: "Changer votre mot de passe"
   link:
     - - "en_US"
       - "#/selfservice/passwordchange"
@@ -34,9 +36,11 @@ properties:
   displayName:
     en_US: "My Profile"
     de_DE: "Mein Profil"
+    fr_FR: "Mon profil"
   description:
     en_US: "Manage profile"
     de_DE: "Profil verwalten"
+    fr_FR: "Gérer le profil"
   link:
     - - "en_US"
       - "#/selfservice/profile"
@@ -49,6 +53,7 @@ properties:
   displayName:
     en_US: "User Profile"
     de_DE: "Benutzerprofil"
+    fr_FR: "Profil utilisateur"
   entries:
     - "cn=self-service-my-profile,cn=entry,cn=portals,cn=univention,{{ ldapBaseDn }}"
 
@@ -66,9 +71,11 @@ properties:
   displayName:
     en_US: "Protect your account"
     de_DE: "Kontozugang schützen"
+    fr_FR: "Protéger votre compte"
   description:
     en_US: "Protect your account"
     de_DE: "Kontozugang schützen"
+    fr_FR: "Protéger votre compte"
   link:
     - - "en_US"
       - "#/selfservice/protectaccount"
@@ -85,9 +92,11 @@ properties:
   displayName:
     en_US: "Password forgotten"
     de_DE: "Passwort vergessen"
+    fr_FR: "Mot de passe oublié"
   description:
     en_US: "Password forgotten"
     de_DE: "Passwort vergessen"
+    fr_FR: "Mot de passe oublié"
   link:
     - - "en_US"
       - '#/selfservice/passwordforgotten'
@@ -100,6 +109,7 @@ properties:
   displayName:
     en_US: "Passwords"
     de_DE: "Passwörter"
+    fr_FR: "Mots de passe"
   entries:
     - "cn=self-service-protect-account,cn=entry,cn=portals,cn=univention,{{ ldapBaseDn }}"
     - "cn=self-service-password-forgotten,cn=entry,cn=portals,cn=univention,{{ ldapBaseDn }}"
@@ -115,6 +125,7 @@ properties:
   displayName:
     en_US: "Self Service"
     de_DE: "Self Service"
+    fr_FR: "Self-Service"
   showUmc: False
   categories:
     - "cn=self-service-profile,cn=category,cn=portals,cn=univention,{{ ldapBaseDn }}"

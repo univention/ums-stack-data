@@ -24,9 +24,11 @@ def stub_data():
           description:
             de_DE: Ihr Passwort ändern
             en_US: Change your password
+            fr_FR: Changer votre mot de passe
           displayName:
             de_DE: Ihr Passwort ändern
             en_US: Change your password
+            fr_FR: Changer votre mot de passe
           icon: ''
           link:
             - - en_US
