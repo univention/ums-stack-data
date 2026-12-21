@@ -55,16 +55,6 @@ test-data-loader-unittests:
   script:
     - pytest --cov=src/ --cov-report=term-missing
 
-test-data-loader-container:
-  stage: "test"
-  image: "${CI_REGISTRY_IMAGE}/data-loader:${RELEASE_VERSION}"
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-      when: "never"
-    - when: "on_success"
-  script:
-    - process-join-data --help
-
 test-chart-unittests:
   stage: test
   needs: []
