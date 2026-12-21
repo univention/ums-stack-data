@@ -37,18 +37,19 @@ spec:
       {{- end }}
       {{ if .Values.stackDataUms.dependencyUdmApiWait }}
       initContainers:
-      - name: "load-internal-plugins"
+      # The extension loaders skip a plugin type without a directory, and their "cp -a" fails unless they own it.
+      - name: "create-plugin-directory"
         {{- if .Values.containerSecurityContext.enabled }}
         securityContext: {{- omit .Values.containerSecurityContext "enabled" | toYaml | nindent 12 }}
         {{- end }}
-        image: "{{ coalesce .Values.image.registry .Values.global.imageRegistry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        imagePullPolicy: {{ coalesce .Values.image.pullPolicy .Values.global.imagePullPolicy | quote }}
+        {{- with .Values.image }}
+        image: "{{ coalesce .registry $.Values.global.imageRegistry }}/{{ .repository }}{{ if .sha256 }}@sha256:{{ .sha256 }}{{ else }}:{{ .tag }}{{ end }}"
+        imagePullPolicy: {{ coalesce .pullPolicy $.Values.global.imagePullPolicy | quote }}
+        {{- end }}
         command:
-          - sh
+          - python3.13
           - -c
-          - |
-            mkdir -p /target/udm-data-loader
-            cp -RLv --preserve=all /join-data/* /target/udm-data-loader
+          - import os; os.makedirs("/target/udm-data-loader", exist_ok=True)
         {{- with .Values.extraEnvVars }}
         env:
           {{- . | toYaml | nindent 12 }}
@@ -56,10 +57,7 @@ spec:
         volumeMounts:
           - name: plugin-targets
             mountPath: /target
-          - name: data
-            mountPath: /join-data
         resources: {{- include "common.tplvalues.render" (dict "value" .Values.initResources "context" .) | nindent 12 }}
-
       {{- $systemExtensions := default (list) (coalesce .Values.systemExtensions .Values.global.systemExtensions) -}}
       {{- $extensions := default (list) (coalesce .Values.extensions .Values.global.extensions) -}}
       {{- range (concat $systemExtensions $extensions) }}
@@ -79,7 +77,7 @@ spec:
         resources: {{- include "common.tplvalues.render" (dict "value" $.Values.initResources "context" $) | nindent 12 }}
       {{- end }}
       - name: wait-for-udm-rest-api
-        command: ["/bin/sh", "-c", "/usr/local/bin/wait-for-udm-rest-api.py"]
+        command: ["wait-for-udm-rest-api"]
         {{- if $.Values.containerSecurityContext.enabled }}
         securityContext: {{- omit $.Values.containerSecurityContext "enabled" | toYaml | nindent 12 }}
         {{- end }}
@@ -107,7 +105,7 @@ spec:
       containers:
       - name: "main"
         command:
-          - process-all.sh
+          - process-join-data
           - --template-context
           - /template-context/context.yaml
           {{- if .Values.stackDataUms.logContext }}
@@ -116,6 +114,10 @@ spec:
           {{- if .Values.stackDataUms.logTemplate }}
           - --log-template
           {{- end }}
+          - --reload-udm-rest-api-cache
+          # The extension init containers fill /join-data; its files replace chart files of the same name.
+          - /data-files
+          - /join-data
         {{- if $.Values.containerSecurityContext.enabled }}
         securityContext: {{- omit $.Values.containerSecurityContext "enabled" | toYaml | nindent 12 }}
         {{- end }}
@@ -136,6 +138,9 @@ spec:
           - name: secret-udm
             mountPath: /run/secrets/univention.de/data-loader/udm_secret
             subPath: {{ include "nubus-common.secrets.key" (dict "existingSecret" .Values.udm.auth.existingSecret "key" "password" "context" .) }}
+          - name: "data"
+            mountPath: "/data-files"
+            readOnly: true
           - name: "plugin-targets"
             mountPath: "/join-data"
             subPath: udm-data-loader
