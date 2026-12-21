@@ -8,7 +8,8 @@ container based stack.
 The container `data-loader` provides the needed logic to load the initial data.
 The container image itself does not bundle any data anymore.
 
-The deployment has to ensure that the data is mounted into `/join-data`.
+The deployment mounts the data files into the container
+and passes their directories to `process-join-data`.
 
 The Helm charts `stack-data-ums` and `stack-data-swp` are providing the data
 through `ConfigMap` objects which are then mounted into the container.
@@ -41,8 +42,8 @@ initialized once the `udm-rest-api` is available.
 
 ## Status
 
-This container requires that the data is provided by mounting it into the
-directory `/join-data`.
+This container requires that the data files are mounted into it.
+The image's default command reads them from `/join-data`.
 
 This container is a component of Nubus for initial bootstrapping of the
 directory and for further updates from extensions and customization. It plugs
@@ -63,11 +64,14 @@ following two steps:
 
 - Process the result against the running `udm-rest-api`.
 
-The `YAML` documents have to be mounted into `/join-data` and will be processed
-from there.
+`process-join-data` accepts data files and directories.
+It processes every file below the directories in the byte order of its path relative to its directory,
+across all directories.
+A file in a later directory replaces a file of the same relative name in an earlier one.
+The `stack-data-ums` chart passes its own data files in `/data-files` first
+and the files of the extensions in `/join-data` second.
 
-The files are sorted based on the filename. A number based prefix shall be used
-to avoid clashes due to implicit dependencies.
+Use a number prefix in the file names to order files with implicit dependencies.
 
 
 ## Development
@@ -85,7 +89,7 @@ docker compose run --build --rm -it data-loader-test
 docker compose run --build --rm -it data-loader-test bash
 
 # inside of the container
-bin/process-join-data.py --help
+process-join-data --help
 ```
 
 ### Updating the Python dependencies

@@ -37,6 +37,7 @@ dev = [
 
 [project.scripts]
 process-join-data = "univention.data_loader.cli:run"
+wait-for-udm-rest-api = "univention.data_loader.wait_for_udm_rest_api:run"
 
 [tool.uv.sources]
 pytest-helm = { git = "https://git.knut.univention.de/univention/customers/dataport/upx/tooling/pytest_helm.git", rev = "7e576e8d0179c465102010ae49d0a22d3d46d4d3" }

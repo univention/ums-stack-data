@@ -2,8 +2,10 @@
 # SPDX-FileCopyrightText: 2024-2025 Univention GmbH
 
 import logging
+from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from univention.data_loader import cli
@@ -25,6 +27,16 @@ udm_api_url = "stub_udm_api_url"
 udm_api_user = "stub_udm_api_user"
 udm_api_password = "stub_udm_api_password"
 udm_api_password_file = "stub_udm_api_password_file"
+
+
+@patch("univention.data_loader.cli._connect_to_udm")
+def test_reports_a_missing_file(mock_connect, tmp_path):
+    missing = tmp_path / "missing.yaml"
+    result = runner.invoke(cli.cli_app, [str(missing)], env=DEFAULT_ENV)
+
+    assert result.exit_code != 0
+    assert isinstance(result.exception, FileNotFoundError)
+    assert result.exception.filename == str(missing)
 
 
 def test_shows_help_information():
@@ -245,3 +257,109 @@ class TestUDMConfig:
             udm_api_password,
         )
         assert result.exit_code == 0
+
+
+@patch("univention.data_loader.cli.udm_cache.reload")
+@patch("univention.data_loader.cli.read_from_file", return_value="stub_password\n")
+@patch("univention.data_loader.cli.process_template.run")
+@patch("univention.data_loader.cli._connect_to_udm")
+class TestProcessingSteps:
+    def _env(self, **extra):
+        return {**DEFAULT_ENV, "UDM_API_PORT": "", "SET_STATUS_FLAG": "", **extra}
+
+    def _processed(self, mock_run):
+        return [call.args[1] for call in mock_run.call_args_list]
+
+    def test_processes_several_directories_with_one_udm_connection(
+        self,
+        mock_connect,
+        mock_run,
+        mock_read,
+        mock_reload,
+        tmp_path,
+    ):
+        (tmp_path / "chart").mkdir()
+        (tmp_path / "extensions").mkdir()
+        (tmp_path / "chart/10-a.yaml").write_text("---\n")
+        (tmp_path / "extensions/20-b.yaml").write_text("---\n")
+
+        result = runner.invoke(
+            cli.cli_app,
+            [str(tmp_path / "chart"), str(tmp_path / "extensions")],
+            env=self._env(),
+            catch_exceptions=False,
+        )
+
+        assert result.exit_code == 0
+        mock_connect.assert_called_once()
+        assert self._processed(mock_run) == [
+            str(tmp_path / "chart/10-a.yaml"),
+            str(tmp_path / "extensions/20-b.yaml"),
+        ]
+        mock_reload.assert_not_called()
+
+    def test_refuses_the_cache_reload_without_a_port(self, mock_connect, mock_run, mock_read, mock_reload):
+        result = runner.invoke(
+            cli.cli_app,
+            ["examples/example-data.yaml", "--reload-udm-rest-api-cache"],
+            env=self._env(),
+        )
+
+        assert result.exit_code != 0
+        mock_run.assert_not_called()
+
+    @pytest.mark.parametrize("args, env", [(["--set-status-flag"], {}), ([], {"SET_STATUS_FLAG": "true"})])
+    def test_reloads_the_cache_before_setting_the_status_flag(
+        self,
+        mock_connect,
+        mock_run,
+        mock_read,
+        mock_reload,
+        args,
+        env,
+    ):
+        calls = []
+        mock_run.side_effect = lambda udm, filename, **kwargs: calls.append(("run", filename))
+        mock_reload.side_effect = lambda *args: calls.append(("reload", args))
+
+        result = runner.invoke(
+            cli.cli_app,
+            ["examples/example-data.yaml", "--reload-udm-rest-api-cache", *args],
+            env=self._env(UDM_API_PORT="9979", **env),
+            catch_exceptions=False,
+        )
+
+        assert result.exit_code == 0
+        status_file = Path(cli.__file__).with_name("set-data-loader-status-flag.yaml")
+        assert calls == [
+            ("run", "examples/example-data.yaml"),
+            ("reload", ("stub_url", "9979", "stub_user", "stub_password")),
+            ("run", str(status_file)),
+        ]
+        assert "ldapBaseDn" in status_file.read_text()
+
+    def test_skips_the_status_flag_when_disabled(self, mock_connect, mock_run, mock_read, mock_reload):
+        result = runner.invoke(
+            cli.cli_app,
+            ["examples/example-data.yaml"],
+            env=self._env(SET_STATUS_FLAG="false"),
+            catch_exceptions=False,
+        )
+
+        assert result.exit_code == 0
+        assert self._processed(mock_run) == ["examples/example-data.yaml"]
+
+    def test_a_failing_data_file_stops_the_run(self, mock_connect, mock_run, mock_read, mock_reload, tmp_path):
+        for name in ("a.yaml", "b.yaml", "c.yaml"):
+            (tmp_path / name).write_text("---\n")
+        mock_run.side_effect = [None, RuntimeError("stub failure")]
+
+        result = runner.invoke(
+            cli.cli_app,
+            [str(tmp_path), "--reload-udm-rest-api-cache", "--set-status-flag"],
+            env=self._env(UDM_API_PORT="9979"),
+        )
+
+        assert result.exit_code != 0
+        assert self._processed(mock_run) == [str(tmp_path / "a.yaml"), str(tmp_path / "b.yaml")]
+        mock_reload.assert_not_called()
