@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Univention GmbH
+
+restartPolicy: Never
+serviceAccountName: release-name-stack-data-ums
+containers:
+- name: main
+  command:
+  - process-join-data
+  - --template-context
+  - /template-context/context.yaml
+  - --reload-udm-rest-api-cache
+  - /data-files
+  - /join-data
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
+    privileged: false
+    readOnlyRootFilesystem: true
+    runAsGroup: 1000
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  image: artifacts.software-univention.de/nubus-dev/images/data-loader:latest
+  imagePullPolicy:
+  envFrom:
+  - configMapRef:
+      name: release-name-stack-data-ums
+  env:
+  - name: SET_STATUS_FLAG
+    value: 'true'
+  volumeMounts:
+  - name: secret-udm
+    mountPath: /run/secrets/univention.de/data-loader/udm_secret
+    subPath: password
+  - name: data
+    mountPath: /data-files
+    readOnly: true
+  - name: plugin-targets
+    mountPath: /join-data
+    subPath: udm-data-loader
+    readOnly: true
+  - name: context-config
+    mountPath: /template-context
+    readOnly: true
+  resources: {}
+volumes:
+- name: secret-udm
+  secret:
+    secretName: release-name-stack-data-ums-udm
+- name: data
+  configMap:
+    name: release-name-stack-data-ums-data
+- name: context-config
+  secret:
+    secretName: release-name-stack-data-ums-context
+- name: plugin-targets
+  emptyDir: {}
