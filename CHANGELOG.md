@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.108.6](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/compare/v0.108.5...v0.108.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** Update gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-base-python Docker tag to v5.3.0-build.20261224 ([5a46c65](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/commit/5a46c65370b19dc180d5cde2893d3948bc22fbf0)), closes [#0](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/issues/0)
+
 ## [0.108.5](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/compare/v0.108.4...v0.108.5) (2026-12-18)
 
 
