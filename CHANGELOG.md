@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.109.0](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/compare/v0.108.6...v0.109.0) (2026-12-29)
+
+
+### Features
+
+* **data-loader:** build the image on the distroless Python base ([f39f397](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/commit/f39f397f2d0ce095e4e45d3a87dcac54c0e476f8)), closes [univention/dev/internal/team-nubus#1692](https://git.knut.univention.de/univention/dev/internal/team-nubus/issues/1692)
+* **data-loader:** process directories in process-join-data ([d58b549](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/commit/d58b549e083d52d1a68463b5bbb3c0a040a46324)), closes [univention/dev/internal/team-nubus#1692](https://git.knut.univention.de/univention/dev/internal/team-nubus/issues/1692)
+* **stack-data-ums:** run the job's containers without a shell ([121f657](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/commit/121f657e90025b5207fa48536e620a346d8ce63e)), closes [univention/dev/internal/team-nubus#1692](https://git.knut.univention.de/univention/dev/internal/team-nubus/issues/1692)
+
 ## [0.108.6](https://git.knut.univention.de/univention/dev/nubus-for-k8s/stack-data/compare/v0.108.5...v0.108.6) (2026-12-24)
 
 
