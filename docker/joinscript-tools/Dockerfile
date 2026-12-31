@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2023-2025 Univention GmbH
 
 ARG UCS_BASE_IMAGE=gitregistry.knut.univention.de/univention/dev/projects/ucs-base-image/ucs-base-python
-ARG UCS_BASE_IMAGE_TAG=5.3.0-build.20261224@sha256:6ead5f2345db71942738dc898ddee9d1abf7d47863a8282c6458f5a7a88b30cd
+ARG UCS_BASE_IMAGE_TAG=5.3.0-build.20261231@sha256:037f3e370cb8b018862ac9f0086616201a544465a35c757da70b04999da3b405
 
 
 FROM ${UCS_BASE_IMAGE}:${UCS_BASE_IMAGE_TAG}
